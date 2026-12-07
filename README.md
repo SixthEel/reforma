@@ -74,7 +74,7 @@ Verified against the exported binary in a real glTF loader (three.js ≥ 0.160),
 
 | Check | Result |
 |---|---|
-| Skinned primitives / vertices | 25 meshes, 1 880 vertices, all with `JOINTS_0` + `WEIGHTS_0` |
+| Skinned primitives / vertices | 1 mesh, 1 598 vertices, `JOINTS_0` + `WEIGHTS_0` (auto-painted) |
 | Weight normalisation | every vertex sums to `1.000` (max error `< 1e-5`) |
 | Joint indices | all within `skin.joints` (`0..16`), never raw node indices |
 | Clips | `Wave` 2.00 s / 4 channels, `Walk` 1.00 s / 10 channels |

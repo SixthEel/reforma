@@ -55,8 +55,10 @@ pub struct Blend {
 #[derive(Debug, Clone)]
 pub struct Bind {
     pub part: String,
+    /// "*" means auto-skin every vertex to its nearest declared bone.
     pub bone: String,
     pub blend: Option<Blend>,
+    pub auto: bool,
 }
 
 /// One joint. `head` is its pivot in model space (same coordinates as the geometry).
@@ -132,7 +134,8 @@ impl Rig {
     }
 
     pub fn bind(&mut self, part: &str, bone: &str, blend: Option<Blend>) -> Result<(), String> {
-        if self.bone(bone).is_none() {
+        let auto = bone.trim() == "*";
+        if !auto && self.bone(bone).is_none() {
             return Err(format!(
                 "bind '{part}': bone '{bone}' is not declared (call bone(\"{bone}\", ...) first)"
             ));
@@ -156,16 +159,13 @@ impl Rig {
                 ));
             }
         }
-        if let Some(existing) = self.binds.iter_mut().find(|b| b.part == part) {
-            existing.bone = bone.trim().to_string();
-            existing.blend = blend;
-        } else {
-            self.binds.push(Bind {
-                part: part.trim().to_string(),
-                bone: bone.trim().to_string(),
-                blend,
-            });
-        }
+        // Allow multiple binds per part so a single mesh can accumulate weights from several bones.
+        self.binds.push(Bind {
+            part: part.trim().to_string(),
+            bone: bone.trim().to_string(),
+            blend,
+            auto,
+        });
         Ok(())
     }
 
@@ -241,6 +241,18 @@ fn model_coord(gltf: [f64; 3], axis: Axis, k: f64, yup: bool) -> f64 {
         Axis::Y => -gz / k,
         Axis::Z => gy / k,
     }
+}
+
+
+
+fn point_segment_distance(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+    let ap = [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
+    let ab2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
+    let t = if ab2 < 1e-24 { 0.0 } else { (ap[0]*ab[0]+ap[1]*ab[1]+ap[2]*ab[2]) / ab2 }.clamp(0.0, 1.0);
+    let closest = [a[0]+t*ab[0], a[1]+t*ab[1], a[2]+t*ab[2]];
+    let d = [p[0]-closest[0], p[1]-closest[1], p[2]-closest[2]];
+    (d[0]*d[0]+d[1]*d[1]+d[2]*d[2]).sqrt()
 }
 
 fn quat_xyz_deg(e: [f64; 3]) -> [f64; 4] {
@@ -488,15 +500,40 @@ pub fn apply_rig(glb: &[u8], rig: &Rig, meters_per_unit: f64, yup: bool) -> Resu
     scene_nodes.push(json!(roots[0]));
     json["scenes"][0]["nodes"] = Value::Array(scene_nodes);
 
-    // ---- bindings: one JOINTS_0/WEIGHTS_0 pair per primitive ----
-    for bind in &rig.binds {
+    // ---- bindings: accumulate JOINTS_0/WEIGHTS_0 per mesh across all binds ----
+    // Group binds by part so a single mesh can carry weights from multiple bones.
+    let mut parts_with_binds: Vec<String> = Vec::new();
+    let mut seen_parts: std::collections::BTreeSet<String> = Default::default();
+    for b in &rig.binds {
+        if seen_parts.insert(b.part.clone()) {
+            parts_with_binds.push(b.part.clone());
+        }
+    }
+
+    // Precompute each bone's segment endpoints in glTF space for auto-skinning.
+    let bone_seg_ends: Vec<([f64; 3], [f64; 3])> = rig
+        .bones
+        .iter()
+        .map(|bone| {
+            let head = *world.get(&bone.name).expect("bone world");
+            let parent_head = bone
+                .parent
+                .as_ref()
+                .and_then(|p| world.get(p).copied())
+                .unwrap_or(head);
+            (parent_head, head)
+        })
+        .collect();
+
+    for part in &parts_with_binds {
+        let binds_for_part: Vec<&Bind> = rig.binds.iter().filter(|b| &b.part == part).collect();
         let node_idx = nodes
             .iter()
-            .position(|n| n["name"].as_str() == Some(bind.part.as_str()))
+            .position(|n| n["name"].as_str() == Some(part.as_str()))
             .ok_or_else(|| {
                 format!(
                     "bind '{}': no such part in the scene (parts in file: {})",
-                    bind.part,
+                    part,
                     nodes
                         .iter()
                         .filter_map(|n| n["name"].as_str())
@@ -507,10 +544,9 @@ pub fn apply_rig(glb: &[u8], rig: &Rig, meters_per_unit: f64, yup: bool) -> Resu
             })?;
         let mesh_idx = nodes[node_idx]["mesh"]
             .as_u64()
-            .ok_or_else(|| format!("bind '{}': node has no mesh", bind.part))?
+            .ok_or_else(|| format!("bind '{}': node has no mesh", part))?
             as usize;
         nodes[node_idx]["skin"] = json!(0);
-        let joint_a = slot_of[bind.bone.as_str()];
 
         let prim_count = json["meshes"][mesh_idx]["primitives"]
             .as_array()
@@ -519,29 +555,80 @@ pub fn apply_rig(glb: &[u8], rig: &Rig, meters_per_unit: f64, yup: bool) -> Resu
         for pi in 0..prim_count {
             let pos_acc = json["meshes"][mesh_idx]["primitives"][pi]["attributes"]["POSITION"]
                 .as_u64()
-                .ok_or_else(|| format!("bind '{}': primitive without POSITION", bind.part))?
+                .ok_or_else(|| format!("bind '{}': primitive without POSITION", part))?
                 as usize;
             let positions = accessor_vec3_f64(&accessors, &views, &bin, pos_acc)?;
             let count = positions.len();
+
+            // Accumulate per-vertex (bone slot -> weight).
+            let mut acc: Vec<std::collections::BTreeMap<usize, f64>> =
+                vec![Default::default(); count];
+
+            for bind in &binds_for_part {
+                if bind.auto {
+                    for (vi, p) in positions.iter().enumerate() {
+                        let mut raw: Vec<(usize, f64)> = Vec::with_capacity(rig.bones.len());
+                        for (si, seg) in bone_seg_ends.iter().enumerate() {
+                            let (a, b) = *seg;
+                            let d = point_segment_distance(*p, a, b);
+                            let w = 1.0 / (d * d + 1e-4);
+                            raw.push((si, w));
+                        }
+                        let sum: f64 = raw.iter().map(|x| x.1).sum();
+                        if sum > 0.0 {
+                            for (si, w) in raw {
+                                *acc[vi].entry(si).or_insert(0.0) += w / sum;
+                            }
+                        }
+                    }
+                } else {
+                    let joint_a = slot_of[bind.bone.as_str()];
+                    for (vi, p) in positions.iter().enumerate() {
+                        let (ja, wa, jb, wb) = match &bind.blend {
+                            Some(blend) => {
+                                let c = model_coord(*p, blend.axis, meters_per_unit, yup);
+                                let span = blend.to_coord - blend.from;
+                                let t = ((c - blend.from) / span).clamp(0.0, 1.0);
+                                (joint_a, 1.0 - t, slot_of[blend.to.as_str()], t)
+                            }
+                            None => (joint_a, 1.0, joint_a, 0.0),
+                        };
+                        *acc[vi].entry(ja).or_insert(0.0) += wa;
+                        if wb > 0.0 {
+                            *acc[vi].entry(jb).or_insert(0.0) += wb;
+                        }
+                    }
+                }
+            }
+
+            // Normalize each vertex and write top-4 influences.
             let mut joints_bytes = Vec::with_capacity(count * 4);
             let mut weights_bytes = Vec::with_capacity(count * 16);
-            for p in &positions {
-                let (ja, wa, jb, wb) = match &bind.blend {
-                    Some(blend) => {
-                        let c = model_coord(*p, blend.axis, meters_per_unit, yup);
-                        let span = blend.to_coord - blend.from;
-                        let t = ((c - blend.from) / span).clamp(0.0, 1.0);
-                        // t == 0 -> fully the bound bone, t == 1 -> fully the blend target
-                        (joint_a, 1.0 - t, slot_of[blend.to.as_str()], t)
+            for acc_vi in acc.iter_mut().take(count) {
+                let sum: f64 = acc_vi.values().sum();
+                if sum > 0.0 {
+                    for val in acc_vi.values_mut() {
+                        *val /= sum;
                     }
-                    None => (joint_a, 1.0, joint_a, 0.0),
-                };
-                joints_bytes.extend_from_slice(&[ja as u8, jb as u8, 0, 0]);
-                weights_bytes.extend_from_slice(&(wa as f32).to_le_bytes());
-                weights_bytes.extend_from_slice(&(wb as f32).to_le_bytes());
-                weights_bytes.extend_from_slice(&0.0f32.to_le_bytes());
-                weights_bytes.extend_from_slice(&0.0f32.to_le_bytes());
+                }
+                let mut v: Vec<(usize, f64)> = acc_vi.iter().map(|(k, val)| (*k, *val)).collect();
+                v.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+                v.truncate(4);
+                while v.len() < 4 {
+                    v.push((0, 0.0));
+                }
+                let s2: f64 = v.iter().map(|x| x.1).sum();
+                if s2 > 0.0 {
+                    for x in v.iter_mut() {
+                        x.1 /= s2;
+                    }
+                }
+                joints_bytes.extend_from_slice(&[v[0].0 as u8, v[1].0 as u8, v[2].0 as u8, v[3].0 as u8]);
+                for x in &v {
+                    weights_bytes.extend_from_slice(&(x.1 as f32).to_le_bytes());
+                }
             }
+
             while bin.len() % 4 != 0 {
                 bin.push(0);
             }

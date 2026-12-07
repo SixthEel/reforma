@@ -120,7 +120,7 @@ Minimize round-trips and output tokens by treating `Forma-Pipe` as a parametric 
   - `uv`: `smooth(angle=35)`, `flat()`, `unwrap()`, `decimate(ratio=)`
   - `remesh`: `remesh(voxel_size=)`, `bisect(normal=, offset=)`
   - `scene`: multi-part `--scene` / `scene: true` exports across `.glb`, `.blend`, `.obj`, `.3mf`, `.stl`, `.step`, `.png`, `.svg`
-  - `rig`: `bone(name, parent=, head=(x,y,z))`, `bind(part, bone)` (rigid) or `bind(part, bone, blend_to=, from=, to=, axis=)` (painted weight ramp), `key(bone, t=, rot=(rx,ry,rz), clip="Name")` — exports glTF `skins` + `JOINTS_0`/`WEIGHTS_0` + `animations`. Declare parents first, exactly one root bone; `key()` takes Euler XYZ degrees in bone-local space. Needs `--scene` to export every bound part.
+  - `rig`: `bone(name, parent=, head=(x,y,z))`, `bind(part, bone)` (rigid), `bind(part, "*")` (auto-skin every vertex to its nearest declared bone — use for a single continuous mesh), `bind(part, bone, blend_to=, from=, to=, axis=)` (painted weight ramp), `key(bone, t=, rot=(rx,ry,rz), clip="Name")` — exports glTF `skins` + `JOINTS_0`/`WEIGHTS_0` + `animations`. Declare parents first, exactly one root bone; `key()` takes Euler XYZ degrees in bone-local space. Needs `--scene` to export every bound part. Multiple `bind()` calls on the same part accumulate (normalized to 1.0).
 
 ---
 
