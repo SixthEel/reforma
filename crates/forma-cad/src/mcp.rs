@@ -391,7 +391,7 @@ fn tool_probe(args: &Value) -> std::result::Result<Value, String> {
             .and_then(|v| v.as_f64())
             .unwrap_or(10.0);
         let scene = match loaded {
-            LoadedCadInput::Scene(s) => s,
+            LoadedCadInput::Scene(s) => *s,
             LoadedCadInput::Mesh(m) => {
                 let mut s = forma_core::Scene::new();
                 s.strict_manifold = false;

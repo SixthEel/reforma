@@ -63,7 +63,9 @@ pub type Result<T> = std::result::Result<T, CadError>;
 #[derive(Debug, Clone)]
 pub enum LoadedCadInput {
     Mesh(PolyMesh),
-    Scene(Scene),
+    /// Boxed: a `Scene` is an order of magnitude larger than a `PolyMesh`, and the enum is
+    /// passed around by value at every loader call site.
+    Scene(Box<Scene>),
 }
 
 /// Load a `.forma`, `.step`/`.stp`, `.glb`, `.obj`, or `.stl` file from disk.
@@ -84,7 +86,7 @@ pub fn load_cad_bytes(bytes: &[u8], ext: &str) -> Result<LoadedCadInput> {
             let text = std::str::from_utf8(bytes)
                 .map_err(|e| CadError::StepParse(format!("non-UTF8 STEP file: {e}")))?;
             let imported = import_step_bytes(text.as_bytes())?;
-            Ok(LoadedCadInput::Scene(imported.scene))
+            Ok(LoadedCadInput::Scene(Box::new(imported.scene)))
         }
         "glb" | "obj" | "stl" => {
             let mesh = import_mesh_bytes(bytes, ext).map_err(CadError::InvalidGeometry)?;
@@ -115,7 +117,7 @@ pub fn load_cad_path_or_inline(input: &str) -> Result<LoadedCadInput> {
     }
     if trimmed.starts_with("ISO-10303-21;") {
         let imported = import_step_bytes(trimmed.as_bytes())?;
-        return Ok(LoadedCadInput::Scene(imported.scene));
+        return Ok(LoadedCadInput::Scene(Box::new(imported.scene)));
     }
     eval_forma_scene(trimmed)
 }
@@ -129,7 +131,7 @@ fn eval_forma_scene(script: &str) -> Result<LoadedCadInput> {
             "Forma-Pipe script produced no parts".into(),
         ));
     }
-    Ok(LoadedCadInput::Scene(scene))
+    Ok(LoadedCadInput::Scene(Box::new(scene)))
 }
 
 /// Export a [`Scene`] to `.glb`, `.step`/`.stp`, `.3mf`, `.stl`, `.obj`, `.svg`, or `.png`.

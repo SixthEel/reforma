@@ -74,7 +74,8 @@ pub type Result<T> = std::result::Result<T, PrintError>;
 #[derive(Debug, Clone)]
 pub enum LoadedGeometry {
     Mesh(PolyMesh),
-    Scene(Scene),
+    /// Boxed: a `Scene` dwarfs a `PolyMesh`, and this enum is stored in every `LoadedInput`.
+    Scene(Box<Scene>),
 }
 
 #[derive(Debug, Clone)]
@@ -201,7 +202,9 @@ impl LoadedInput {
     pub fn scaled_to_mm(&self, scale_to_mm: f64) -> Self {
         let geometry = match &self.geometry {
             LoadedGeometry::Mesh(m) => LoadedGeometry::Mesh(scale_mesh_to_mm(m, scale_to_mm)),
-            LoadedGeometry::Scene(s) => LoadedGeometry::Scene(scale_scene_to_mm(s, scale_to_mm)),
+            LoadedGeometry::Scene(s) => {
+                LoadedGeometry::Scene(Box::new(scale_scene_to_mm(s, scale_to_mm)))
+            }
         };
         Self {
             source_label: self.source_label.clone(),
@@ -304,7 +307,7 @@ impl LoadedInput {
                     source_label: self.source_label.clone(),
                     is_forma_source: self.is_forma_source,
                     mesh_unit: Some(Unit::Millimeter),
-                    geometry: LoadedGeometry::Scene(oriented_scene),
+                    geometry: LoadedGeometry::Scene(Box::new(oriented_scene)),
                 };
                 Ok((oriented, res))
             }
@@ -357,7 +360,7 @@ pub fn load_forma_script(src: &str, label: &str) -> Result<LoadedInput> {
         source_label: label.into(),
         is_forma_source: true,
         mesh_unit: None,
-        geometry: LoadedGeometry::Scene(scene),
+        geometry: LoadedGeometry::Scene(Box::new(scene)),
     })
 }
 
