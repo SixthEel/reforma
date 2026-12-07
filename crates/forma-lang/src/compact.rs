@@ -58,6 +58,15 @@ fn is_axis_tok(tok: &str) -> bool {
     matches!(tok, "x" | "y" | "z" | "X" | "Y" | "Z")
 }
 
+/// Lowercase axis letter for a token already validated by [`is_axis_tok`].
+fn axis_char(tok: &str) -> char {
+    match tok {
+        "y" | "Y" => 'y',
+        "z" | "Z" => 'z',
+        _ => 'x',
+    }
+}
+
 /// Parse a primitive expression starting at `tokens[idx]`, returning `(mesh, next_idx, multi_at)`.
 fn parse_prim(
     scene: &mut Scene,
@@ -242,7 +251,7 @@ fn parse_prim(
             "ax" => {
                 idx += 1;
                 match tokens.get(idx) {
-                    Some(t) if is_axis_tok(t) => axis = t.chars().next().unwrap(),
+                    Some(t) if is_axis_tok(t) => axis = axis_char(t),
                     Some(t) => return Err(format!("line {line}: ax: invalid axis '{t}' (usage: ax x|y|z)")),
                     None => return Err(format!("line {line}: ax requires x|y|z")),
                 }
