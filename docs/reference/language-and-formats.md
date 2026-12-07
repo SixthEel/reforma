@@ -65,6 +65,7 @@ Query via `forma spec --topic <name>`, `npx forma-3d spec --topic <name>`, `GET 
 | `curves` | `curves` | `bezier([(x,y,z), ...], segs=24)`, `nurbs([(x,y,z), ...], degree=3, segs=32, weights=)`, `extrude2d(outer, z0, z1, holes=...)`, `sweep(profile2d, path3d, scale_end=1.0, twist=0.0, closed=false)` |
 | `uv` | `uv`, `normals` | `smooth(angle=35, weighted=true)`, `flat()`, `unwrap(angle=45, margin=0.01)`, `decimate(ratio=0.5, faces=)` |
 | `remesh` | `remesh` | `remesh(voxel_size=0.0)` (`0` = auto `diag/28`), `bisect(normal=(0,0,1), offset=0.0, clear_inner=false)`, `load("path.glb\|obj\|stl", yup=)` |
+| `rig` | `rig`, `rigging`, `animation` | `bone(name, parent=, head=(x,y,z))`, `bind(part, bone)`, `bind(part, bone, blend_to=, from=, to=, axis=)` (painted linear weight ramp), `key(bone, t=, rot=(rx,ry,rz), clip="Name")`; exports glTF `skins` + `JOINTS_0`/`WEIGHTS_0` + `animations`. Guide: [How to rig and animate a model](../how-to/rig-and-animate.md). |
 | `scene` | `scene` | Multi-object scene graph export & rendering (`--scene` in CLI, `scene: true` in MCP `export` for `.glb`, `.blend`, `.obj`, `.3mf`, `.stl`, `.step`, `.png`, and `.svg`, `exportSceneBytes(format)` in JS/TS); `_`-prefixed locals and `del("name")`. |
 
 ## Invariant metrics (`MeshInvariants`)

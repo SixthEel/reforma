@@ -1,0 +1,199 @@
+# Articulated artist's mannequin, rigged in Forma-Pipe.
+#
+# Geometry and skeleton in one file: `bone()` declares the armature, `bind()` skins each
+# rigid segment (with two blended seams), and `key()` writes the "Wave" clip. All three are
+# exported into the .glb as glTF 2.0 skins, weights and animations:
+#
+#   forma eval --scene --out mannequin.glb mannequin.forma
+#
+units("mm")
+
+# --- proportions (1800 mm figure, 7.5 heads) ---
+hip_z = 950
+knee_z = 520
+ankle_z = 95
+shoulder_z = 1415
+neck_z = 1470
+hip_x = 105
+sh_x = 185
+elbow_x = 505
+wrist_x = 765
+foot_y = 45
+
+def ellipse(rx, ry, n=28) = [(rx * cos(2 * pi * i / n), ry * sin(2 * pi * i / n)) for i in range(n)]
+
+# --- torso: lofted, tapered front-to-back like a carved blank ---
+pelvis = loft([(hip_z - 55, ellipse(150, 92)), (hip_z + 30, ellipse(138, 88)), (hip_z + 95, ellipse(126, 84))], segs=24)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+waist = loft([(hip_z + 92, ellipse(126, 84)), (hip_z + 180, ellipse(116, 76)), (hip_z + 260, ellipse(140, 84))], segs=24)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+chest = loft([(hip_z + 258, ellipse(140, 84)), (hip_z + 360, ellipse(182, 96)), (hip_z + 445, ellipse(190, 92)), (hip_z + 490, ellipse(148, 74))], segs=24)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+neck = cyl(52, 80, segs=32, z0=hip_z + 480)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+head = sphere(110)
+  | scale(0.94, 1.02, 1.18)
+  | move(0, 0, hip_z + 665)
+  | mat("maple", color=(0.82, 0.64, 0.42), roughness=0.6)
+
+# --- shoulders and arms: balls, tapered limbs, paddle hands ---
+shoulder_l = sphere(64) | move(sh_x, 0, shoulder_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+shoulder_r = sphere(64) | move(-sh_x, 0, shoulder_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+upper_arm_l = cone(52, 44, 300, axis=x) | move((sh_x + elbow_x) / 2, 0, shoulder_z)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+upper_arm_r = cone(52, 44, 300, axis=x) | move(-(sh_x + elbow_x) / 2, 0, shoulder_z)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+elbow_l = sphere(46) | move(elbow_x, 0, shoulder_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+elbow_r = sphere(46) | move(-elbow_x, 0, shoulder_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+forearm_l = cone(43, 36, 240, axis=x) | move(elbow_x + 130, 0, shoulder_z)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+forearm_r = cone(43, 36, 240, axis=x) | move(-(elbow_x + 130), 0, shoulder_z)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+hand_l = box(150, 82, 52, at=(wrist_x + 72, 0, shoulder_z))
+  | bevel(vertical, 16, segs=2)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+hand_r = box(150, 82, 52, at=(-(wrist_x + 72), 0, shoulder_z))
+  | bevel(vertical, 16, segs=2)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+# --- hips and legs ---
+hip_l = sphere(70) | move(hip_x, 0, hip_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+hip_r = sphere(70) | move(-hip_x, 0, hip_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+thigh_l = cone(80, 66, 400, axis=z) | move(hip_x, 0, (hip_z + knee_z) / 2)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+thigh_r = cone(80, 66, 400, axis=z) | move(-hip_x, 0, (hip_z + knee_z) / 2)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+knee_l = sphere(62) | move(hip_x, 0, knee_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+knee_r = sphere(62) | move(-hip_x, 0, knee_z)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+shin_l = cone(58, 44, 420, axis=z) | move(hip_x, 0, (knee_z + ankle_z) / 2)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+shin_r = cone(58, 44, 420, axis=z) | move(-hip_x, 0, (knee_z + ankle_z) / 2)
+  | mat("maple", color=(0.80, 0.62, 0.40), roughness=0.62)
+
+foot_l = box(112, 250, 110, at=(hip_x, foot_y, 55))
+  | bevel(vertical, 16, segs=2)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+foot_r = box(112, 250, 110, at=(-hip_x, foot_y, 55))
+  | bevel(vertical, 16, segs=2)
+  | mat("walnut", color=(0.45, 0.28, 0.16), roughness=0.58)
+
+
+# ---- armature: one joint per articulation, declared parents first -------------------
+bone("pelvis",    head=(0, 0, 950))
+bone("spine",     parent="pelvis", head=(0, 0, 1045))
+bone("chest",     parent="spine",  head=(0, 0, 1210))
+bone("neck",      parent="chest",  head=(0, 0, 1430))
+bone("head",      parent="neck",   head=(0, 0, 1510))
+bone("upper_arm.L", parent="chest", head=(185, 0, 1415))
+bone("forearm.L",   parent="upper_arm.L", head=(505, 0, 1415))
+bone("hand.L",      parent="forearm.L",   head=(765, 0, 1415))
+bone("upper_arm.R", parent="chest", head=(-185, 0, 1415))
+bone("forearm.R",   parent="upper_arm.R", head=(-505, 0, 1415))
+bone("hand.R",      parent="forearm.R",   head=(-765, 0, 1415))
+bone("thigh.L", parent="pelvis", head=(105, 0, 950))
+bone("shin.L",  parent="thigh.L", head=(105, 0, 520))
+bone("foot.L",  parent="shin.L",  head=(105, 0, 95))
+bone("thigh.R", parent="pelvis", head=(-105, 0, 950))
+bone("shin.R",  parent="thigh.R", head=(-105, 0, 520))
+bone("foot.R",  parent="shin.R",  head=(-105, 0, 95))
+
+# ---- skin: rigid segments, with two painted weight ramps at the torso seams ---------
+bind("pelvis", "pelvis")
+bind("waist",  "spine", blend_to="pelvis", from=1000, to=1120, axis=z)
+bind("chest",  "chest", blend_to="spine",  from=1200, to=1300, axis=z)
+bind("neck",   "neck",  blend_to="chest",  from=1430, to=1480, axis=z)
+bind("head",   "head")
+bind("shoulder_l", "upper_arm.L")
+bind("upper_arm_l", "upper_arm.L")
+bind("elbow_l", "forearm.L")
+bind("forearm_l", "forearm.L")
+bind("hand_l", "hand.L")
+bind("shoulder_r", "upper_arm.R")
+bind("upper_arm_r", "upper_arm.R")
+bind("elbow_r", "forearm.R")
+bind("forearm_r", "forearm.R")
+bind("hand_r", "hand.R")
+bind("hip_l", "thigh.L")
+bind("thigh_l", "thigh.L")
+bind("knee_l", "shin.L")
+bind("shin_l", "shin.L")
+bind("foot_l", "foot.L")
+bind("hip_r", "thigh.R")
+bind("thigh_r", "thigh.R")
+bind("knee_r", "shin.R")
+bind("shin_r", "shin.R")
+bind("foot_r", "foot.R")
+
+# ---- one clip: a wave, two seconds, 30 fps sampling --------------------------------
+key("upper_arm.R", t=0.0, rot=(0, 0, 0),   clip="Wave")
+key("upper_arm.R", t=0.6, rot=(0, 0, -55), clip="Wave")
+key("upper_arm.R", t=1.0, rot=(0, 20, -70), clip="Wave")
+key("upper_arm.R", t=1.4, rot=(0, 20, -70), clip="Wave")
+key("upper_arm.R", t=2.0, rot=(0, 0, 0),   clip="Wave")
+key("forearm.R",   t=0.0, rot=(0, 0, 0),   clip="Wave")
+key("forearm.R",   t=0.6, rot=(0, 75, 0),  clip="Wave")
+key("forearm.R",   t=1.0, rot=(0, 95, 0),  clip="Wave")
+key("forearm.R",   t=1.4, rot=(0, 20, 0),  clip="Wave")
+key("forearm.R",   t=1.7, rot=(0, 95, 0),  clip="Wave")
+key("forearm.R",   t=2.0, rot=(0, 0, 0),   clip="Wave")
+key("head",        t=1.0, rot=(0, 12, 0),  clip="Wave")
+key("head",        t=2.0, rot=(0, 0, 0),   clip="Wave")
+key("spine",       t=1.0, rot=(6, 0, 0),   clip="Wave")
+key("spine",       t=2.0, rot=(0, 0, 0),   clip="Wave")
+
+# ---- a second clip: a one-second walk loop, so the same skin carries more than one motion ---
+# The clip is a loop (t=0 and t=1 are identical poses), which is what every glTF runtime expects
+# for a repeating cycle. Left and right legs are offset by half a cycle.
+walk = "Walk"
+key("thigh.L", t=0.0, rot=(22, 0, 0),  clip=walk)
+key("thigh.L", t=0.5, rot=(-22, 0, 0), clip=walk)
+key("thigh.L", t=1.0, rot=(22, 0, 0),  clip=walk)
+key("shin.L",  t=0.0, rot=(0, 0, 0),   clip=walk)
+key("shin.L",  t=0.25, rot=(38, 0, 0), clip=walk)
+key("shin.L",  t=0.5, rot=(6, 0, 0),   clip=walk)
+key("shin.L",  t=0.75, rot=(2, 0, 0),  clip=walk)
+key("shin.L",  t=1.0, rot=(0, 0, 0),   clip=walk)
+key("thigh.R", t=0.0, rot=(-22, 0, 0), clip=walk)
+key("thigh.R", t=0.5, rot=(22, 0, 0),  clip=walk)
+key("thigh.R", t=1.0, rot=(-22, 0, 0), clip=walk)
+key("shin.R",  t=0.0, rot=(6, 0, 0),   clip=walk)
+key("shin.R",  t=0.25, rot=(2, 0, 0),  clip=walk)
+key("shin.R",  t=0.5, rot=(0, 0, 0),   clip=walk)
+key("shin.R",  t=0.75, rot=(38, 0, 0), clip=walk)
+key("shin.R",  t=1.0, rot=(6, 0, 0),   clip=walk)
+# arms rest at the sides (a y-rotation drops each one from the T-pose) and swing front/back (z).
+key("upper_arm.L", t=0.0, rot=(0, 86, 10),  clip=walk)
+key("upper_arm.L", t=0.5, rot=(0, 86, -10), clip=walk)
+key("upper_arm.L", t=1.0, rot=(0, 86, 10),  clip=walk)
+key("upper_arm.R", t=0.0, rot=(0, -86, -10), clip=walk)
+key("upper_arm.R", t=0.5, rot=(0, -86, 10),  clip=walk)
+key("upper_arm.R", t=1.0, rot=(0, -86, -10), clip=walk)
+key("forearm.L",   t=0.0, rot=(0, 22, 0),  clip=walk)
+key("forearm.L",   t=1.0, rot=(0, 22, 0),  clip=walk)
+key("forearm.R",   t=0.0, rot=(0, 22, 0),  clip=walk)
+key("forearm.R",   t=1.0, rot=(0, 22, 0),  clip=walk)
+key("spine",       t=0.0, rot=(3, 0, 0),   clip=walk)
+key("spine",       t=0.5, rot=(3, 4, 0),   clip=walk)
+key("spine",       t=1.0, rot=(3, 0, 0),   clip=walk)
+key("head",        t=0.0, rot=(0, -4, 0),  clip=walk)
+key("head",        t=0.5, rot=(0, 4, 0),   clip=walk)
+key("head",        t=1.0, rot=(0, -4, 0),  clip=walk)

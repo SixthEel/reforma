@@ -434,6 +434,9 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "gear" => 5,
         "load_scene" | "load_solid" => 2,
         "load" | "import" => 2,
+        "bone" => 2,
+        "bind" => 2,
+        "key" => 1,
         _ => return None,
     })
 }
@@ -489,7 +492,7 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 const CALL_NAMES: &[&str] = &[
     "box", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
-    "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "group", "inst", "instance", "sqrt", "sin",
+    "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "group", "inst", "instance", "bone", "bind", "key", "sqrt", "sin",
     "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad",
 ];
 
@@ -594,6 +597,9 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "gear" => &["teeth", "z", "n", "module", "m", "h", "height", "pressure_angle", "pa", "bore", "bore_r", "rot", "rotate", "at", "center", "z0"],
         "load_scene" | "load_solid" => &["path", "yup"],
         "load" | "import" => &["path", "file", "yup", "rot", "rotate", "at", "center", "z0"],
+        "bone" => &["name", "parent", "head", "at"],
+        "bind" => &["part", "bone", "blend_to", "from", "to", "axis"],
+        "key" => &["bone", "t", "time", "rot", "rotate", "at", "clip"],
         _ => return None,
     })
 }
@@ -1581,6 +1587,108 @@ impl<'a> Parser<'a> {
                     _ => return Err(format!("{ctx}: parts must be a part name string or list of part name strings")),
                 }
                 return Ok(Val::Num(count as f64));
+            }
+            "bone" => {
+                let name = pos
+                    .first()
+                    .or_else(|| kw.get("name"))
+                    .ok_or(format!("{ctx}: missing bone name (e.g. bone(\"elbow.L\", parent=\"arm.L\", head=(0.5, 0, 1.4)))"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let parent = kw
+                    .get("parent")
+                    .map(|v| v.as_str(&ctx))
+                    .transpose()?;
+                let head_val = kw.get("head").or_else(|| kw.get("at")).or_else(|| pos.get(1));
+                let head = match head_val {
+                    Some(v) => {
+                        let h = v.as_vec3(&ctx)?;
+                        [h.x, h.y, h.z]
+                    }
+                    None => {
+                        return Err(format!(
+                            "{ctx}: bone(\"{name}\") needs head=(x, y, z) in model units"
+                        ))
+                    }
+                };
+                self.scene
+                    .rig
+                    .add_bone(&name, parent, head)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Num(self.scene.rig.bones.len() as f64));
+            }
+            "bind" => {
+                let part = pos
+                    .first()
+                    .or_else(|| kw.get("part"))
+                    .ok_or(format!("{ctx}: missing part name (e.g. bind(\"forearm.L\", \"elbow.L\"))"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let bone = pos
+                    .get(1)
+                    .or_else(|| kw.get("bone"))
+                    .ok_or(format!("{ctx}: bind(\"{part}\") needs a bone name"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let blend = match kw.get("blend_to") {
+                    Some(target) => {
+                        let to = target.as_str(&ctx)?.to_string();
+                        let axis = match kw.get("axis") {
+                            Some(v) => forma_core::rig::Axis::parse(v.as_str(&ctx)?)?,
+                            None => forma_core::rig::Axis::Z,
+                        };
+                        let from = kw
+                            .get("from")
+                            .ok_or(format!("{ctx}: bind(\"{part}\") with blend_to= needs from= (model units)"))?
+                            .as_num(&ctx)?;
+                        let to_coord = kw
+                            .get("to")
+                            .ok_or(format!("{ctx}: bind(\"{part}\") with blend_to= needs to= (model units)"))?
+                            .as_num(&ctx)?;
+                        Some(forma_core::rig::Blend { to, from, to_coord, axis })
+                    }
+                    None => None,
+                };
+                self.scene
+                    .rig
+                    .bind(&part, &bone, blend)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Num(self.scene.rig.binds.len() as f64));
+            }
+            "key" => {
+                let bone = pos
+                    .first()
+                    .or_else(|| kw.get("bone"))
+                    .ok_or(format!("{ctx}: missing bone (e.g. key(\"upper_arm.R\", t=0.6, rot=(0, 0, 75)))"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let t = match kw.get("t").or_else(|| kw.get("time")) {
+                    Some(v) => v.as_num(&ctx)?,
+                    None => 0.0,
+                };
+                let rotation = match kw.get("rot").or_else(|| kw.get("rotate")) {
+                    Some(v) => {
+                        let r = v.as_vec3(&ctx)?;
+                        [r.x, r.y, r.z]
+                    }
+                    None => [0.0, 0.0, 0.0],
+                };
+                let translation = match kw.get("at") {
+                    Some(v) => {
+                        let p = v.as_vec3(&ctx)?;
+                        Some([p.x, p.y, p.z])
+                    }
+                    None => None,
+                };
+                let clip = match kw.get("clip") {
+                    Some(v) => v.as_str(&ctx)?,
+                    None => "Action",
+                };
+                self.scene
+                    .rig
+                    .key(clip, &bone, t, rotation, translation)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Bool(true));
             }
             "inst" | "instance" => {
                 let proto = kw

@@ -172,6 +172,8 @@ pub struct Scene {
     pub assets: BTreeMap<String, Vec<u8>>,
     pub query_notes: Vec<String>,
     pub eval_warnings: Vec<String>,
+    /// Armature, skin bindings and pose clips written into glTF exports.
+    pub rig: crate::rig::Rig,
 }
 
 impl Default for Scene {
@@ -213,6 +215,7 @@ impl Scene {
             assets: BTreeMap::new(),
             query_notes: Vec::new(),
             eval_warnings: Vec::new(),
+            rig: crate::rig::Rig::default(),
         }
     }
 
@@ -523,7 +526,19 @@ impl Scene {
     /// (including opt-in `EXT_mesh_gpu_instancing` via the quantized `int4` packaging policy).
     pub fn export_scene_glb_bytes_with_options(&self, opts: GlbSceneOptions) -> Result<Vec<u8>, SceneError> {
         let nodes: Vec<_> = self.placed_nodes().collect();
-        crate::export::write_scene_glb_bytes_with_options(&nodes, self.unit, opts)
+        // Skinning is per node, so a rigged scene cannot share one prototype between two
+        // differently-bound parts, and GPU instancing would collapse the nodes we bind by name.
+        let opts = if self.rig.has_skin() {
+            GlbSceneOptions { deduplicate: false, gpu_instancing: false, ..opts }
+        } else {
+            opts
+        };
+        let bytes = crate::export::write_scene_glb_bytes_with_options(&nodes, self.unit, opts)
+            .map_err(SceneError::OpFailed)?;
+        if self.rig.is_empty() {
+            return Ok(bytes);
+        }
+        crate::rig::apply_rig(&bytes, &self.rig, self.unit.meters_per_unit(), opts.yup)
             .map_err(SceneError::OpFailed)
     }
 

@@ -50,7 +50,7 @@ fn print_help() {
          \n\
          EXAMPLES:\n\
            forma eval --scene --out scene.glb --render preview.png scene.forma\n\
-           forma spec --topic deform     # also: curves, uv, remesh, scene\n\
+           forma spec --topic deform     # also: curves, uv, remesh, scene, rig\n\
          \n\
          EXIT CODES:\n\
            0  Success\n\

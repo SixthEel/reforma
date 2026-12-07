@@ -153,7 +153,18 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - Pass `scene: true` to MCP `export` (or `--scene` in `forma eval` / `forma render` / `forma draw`) to export ALL named parts & instances together (`.glb`/`.blend` hierarchy, `.obj` `o <name>` groups, multi-`<object>` `.3mf`, multi-solid `.step`, combined `.stl`, and full-scene `.png`/`.svg` previews). Without `--scene`, only the last-modified part exports.\n\
              - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`."
         ),
-        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene)")),
+        "rig" | "rigging" | "animation" => Ok(
+            "Forma-Pipe // Armature, Skinning & Clips (exported as glTF skins + animations):\n\
+             - `bone(\"upper_arm.L\", parent=\"chest\", head=(x,y,z))` — declare one joint; `head` is its pivot in model space. Declare parents before children. Exactly one root bone.\n\
+             - `bind(\"hand_l\", \"hand.L\")` — skin a named part rigidly to one bone (1.0 weight).\n\
+             - `bind(\"waist\", \"spine\", blend_to=\"pelvis\", from=1000, to=1120, axis=z)` — painted ramp: weight 1.0 on the bound bone at/below `from`, 0.0 at/above `to`, linear across the seam. `axis` is x|y|z in model coordinates.\n\
+             - `key(\"forearm.R\", t=0.6, rot=(0, 75, 0), clip=\"Wave\")` — one pose key, `rot` is Euler XYZ degrees in bone-local space, `t` in seconds. Keys sharing a `clip` name become one animation.\n\
+             - Joint node names that would collide with a part node get a `_joint` suffix (`chest` -> `chest_joint`); reference the bone name in `key()` regardless.\n\
+             - Every consumer sees standard glTF 2.0: `skins` + `JOINTS_0`/`WEIGHTS_0` (4 influences, bytes) + `animations` (LINEAR sampled rotations). Works in three.js, Babylon, Unity, Godot, Blender. Export a rigged file with `forma eval --scene --out model.glb model.forma`."
+        ),
+        other => Err(format!(
+            "unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, rig)"
+        )),
     }
 }
 
